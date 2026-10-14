@@ -14,6 +14,20 @@ For details about the algorithm and citations please use this article for now
 ["Cuckoo Filter: Better Than Bloom" by Bin Fan, Dave Andersen and Michael Kaminsky](https://www.cs.cmu.edu/~dga/papers/cuckoo-conext2014.pdf)
 
 
+## Storing and restoring
+
+`CuckooFilter::export()` returns an `ExportedCuckooFilter` whose `values` bytes and
+`length` can be written to any store. Importing it back is defensive on purpose:
+
+- an empty `values` buffer restores a filter that holds nothing, it does not panic;
+- a `length` that does not match the stored fingerprints is clamped to what the
+  bytes can hold, so a corrupted record cannot drive the counter negative;
+- `delete` on a fingerprint that is present but not counted decrements with
+  saturating arithmetic.
+
+That means a truncated or hand-edited record degrades to a smaller filter rather
+than aborting the caller.
+
 ## Example usage
 
 ```rust
