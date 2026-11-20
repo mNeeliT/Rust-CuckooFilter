@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Changed
 - Serde support is now behind the feature flag `serde_support` and is disabled by default.
 
+### Fixed
+- Importing an `ExportedCuckooFilter` no longer divides by zero when `values` is
+  empty, clamps a `length` that does not match the stored fingerprints, and
+  deletes with saturating arithmetic so the counter cannot underflow.
+- `read` side of the export round-trip is covered by tests for all three cases.
+
 ## [v0.4.0] - 2018-04-1
 ### Added
 - `ExportedCuckooFilter` adds the ability to serialize the memory map of a `CuckooFilter` via Serde; reducing communication overhead between nodes for example, or the ability to store the current state on disk for retrieval at a later time.
