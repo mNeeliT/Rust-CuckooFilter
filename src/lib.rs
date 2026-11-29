@@ -28,6 +28,7 @@ use std::error::Error as StdError;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::iter::repeat;
+use std::iter::FromIterator;
 use std::marker::PhantomData;
 use std::mem;
 
@@ -112,6 +113,33 @@ pub struct CuckooFilter<H> {
     buckets: Box<[Bucket]>,
     len: usize,
     _hasher: std::marker::PhantomData<H>,
+}
+
+impl<T, H> Extend<T> for CuckooFilter<H>
+where
+    T: Hash,
+    H: Hasher + Default,
+{
+    /// Adds every item in the iterator, skipping the ones that cannot fit.
+    fn extend<I: IntoIterator<Item = T>>(&mut self, iter: I) {
+        for item in iter {
+            let _ = self.add(&item);
+        }
+    }
+}
+
+impl<T, H> FromIterator<T> for CuckooFilter<H>
+where
+    T: Hash,
+    H: Hasher + Default,
+{
+    /// Builds a filter from an iterator, sized for the number of items given.
+    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
+        let items: Vec<T> = iter.into_iter().collect();
+        let mut filter = CuckooFilter::with_capacity(items.len().max(1));
+        filter.extend(items);
+        filter
+    }
 }
 
 impl Default for CuckooFilter<DefaultHasher> {
@@ -399,5 +427,28 @@ mod import_guard_tests {
         // the item is still in the buckets, so delete succeeds and must not panic
         assert!(cf.delete(&99u64));
         assert_eq!(cf.len(), 0);
+    }
+}
+
+#[cfg(test)]
+mod iterator_tests {
+    use super::*;
+
+    #[test]
+    fn collect_builds_a_usable_filter() {
+        let cf: CuckooFilter<DefaultHasher> = (0u64..64).collect();
+        for n in 0u64..64 {
+            assert!(cf.contains(&n), "{n} missing after collect");
+        }
+        assert_eq!(cf.len(), 64);
+    }
+
+    #[test]
+    fn extend_adds_every_item_that_fits() {
+        let mut cf = CuckooFilter::<DefaultHasher>::with_capacity(32);
+        cf.extend(100u32..116);
+        for n in 100u32..116 {
+            assert!(cf.contains(&n));
+        }
     }
 }
