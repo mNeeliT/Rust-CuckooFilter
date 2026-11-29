@@ -14,7 +14,7 @@ For details about the algorithm and citations please use this article for now
 ["Cuckoo Filter: Better Than Bloom" by Bin Fan, Dave Andersen and Michael Kaminsky](https://www.cs.cmu.edu/~dga/papers/cuckoo-conext2014.pdf)
 
 
-## Storing and restoring
+## Storing and restoring an export
 
 `CuckooFilter::export()` returns an `ExportedCuckooFilter` whose `values` bytes and
 `length` can be written to any store. Importing it back is defensive on purpose:
