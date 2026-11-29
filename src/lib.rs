@@ -174,6 +174,7 @@ where
     }
 
     /// Checks if `data` is in the filter.
+    #[must_use]
     pub fn contains<T: ?Sized + Hash>(&self, data: &T) -> bool {
         let FaI { fp, i1, i2 } = get_fai::<T, H>(data);
         let len = self.buckets.len();
@@ -238,6 +239,7 @@ where
     }
 
     /// Number of items in the filter.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.len
     }
@@ -245,16 +247,19 @@ where
     /// Exports fingerprints in all buckets, along with the filter's length for storage.
     /// The filter can be recovered by passing the `ExportedCuckooFilter` struct to the
     /// `from` method of `CuckooFilter`.
+    #[must_use]
     pub fn export(&self) -> ExportedCuckooFilter {
         self.into()
     }
 
     /// Number of bytes the filter occupies in memory
+    #[must_use]
     pub fn memory_usage(&self) -> usize {
         mem::size_of_val(self) + self.buckets.len() * mem::size_of::<Bucket>()
     }
 
     /// Check if filter is empty
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
