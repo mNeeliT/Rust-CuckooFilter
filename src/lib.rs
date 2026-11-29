@@ -262,7 +262,8 @@ where
     fn remove(&mut self, fp: Fingerprint, i: usize) -> bool {
         let len = self.buckets.len();
         if self.buckets[i % len].delete(fp) {
-            self.len -= 1;
+            // saturating: an export may claim a smaller length than it really holds
+            self.len = self.len.saturating_sub(1);
             true
         } else {
             false
@@ -303,14 +304,23 @@ impl<H> From<ExportedCuckooFilter> for CuckooFilter<H> {
     /// would need to be checked for equivalence against the null pattern.
     fn from(exported: ExportedCuckooFilter) -> Self {
         // Assumes that the `BUCKET_SIZE` and `FINGERPRINT_SIZE` constants do not change.
+        let mut buckets = exported
+            .values
+            .chunks(BUCKET_SIZE * FINGERPRINT_SIZE)
+            .map(Bucket::from)
+            .collect::<Vec<_>>();
+        // An empty export used to produce a filter with no buckets, which made
+        // `contains`, `add` and `delete` divide by zero. One empty bucket keeps
+        // the index arithmetic valid and behaves like a filter that holds nothing.
+        if buckets.is_empty() {
+            buckets.push(Bucket::new());
+        }
+        // `length` comes from the caller and is only a shortcut for counting, so a
+        // wrong value must not be able to drive `len` below zero later.
+        let len = exported.length.min(buckets.len() * BUCKET_SIZE);
         Self {
-            buckets: exported
-                .values
-                .chunks(BUCKET_SIZE * FINGERPRINT_SIZE)
-                .map(Bucket::from)
-                .collect::<Vec<_>>()
-                .into_boxed_slice(),
-            len: exported.length,
+            buckets: buckets.into_boxed_slice(),
+            len,
             _hasher: PhantomData,
         }
     }
@@ -327,5 +337,55 @@ where
             values: cuckoo.values(),
             length: cuckoo.len(),
         }
+    }
+}
+
+#[cfg(test)]
+mod import_guard_tests {
+    use super::*;
+
+    #[test]
+    fn empty_export_does_not_panic() {
+        let cf: CuckooFilter<DefaultHasher> = ExportedCuckooFilter::default().into();
+        assert!(cf.is_empty());
+        assert!(!cf.contains(&"anything"));
+        assert_eq!(cf.len(), 0);
+    }
+
+    #[test]
+    fn empty_export_accepts_inserts_afterwards() {
+        let mut cf: CuckooFilter<DefaultHasher> = ExportedCuckooFilter::default().into();
+        cf.add(&42u64).unwrap();
+        assert!(cf.contains(&42u64));
+        assert_eq!(cf.len(), 1);
+        assert!(cf.delete(&42u64));
+        assert!(cf.is_empty());
+    }
+
+    #[test]
+    fn oversized_length_is_clamped() {
+        // an export claiming more items than its bytes can hold
+        let exported = ExportedCuckooFilter {
+            values: vec![0; BUCKET_SIZE * FINGERPRINT_SIZE],
+            length: 9999,
+        };
+        let mut cf: CuckooFilter<DefaultHasher> = exported.into();
+        assert!(cf.len() <= BUCKET_SIZE);
+        assert!(!cf.delete(&7u32));
+        assert!(cf.len() <= BUCKET_SIZE);
+    }
+
+    #[test]
+    fn length_zero_with_stored_items_does_not_underflow() {
+        // a real filter with one item, exported, then imported with a lying length
+        let mut real: CuckooFilter<DefaultHasher> = CuckooFilter::with_capacity(16);
+        real.add(&99u64).unwrap();
+        let mut exported = real.export();
+        exported.length = 0;
+        let mut cf: CuckooFilter<DefaultHasher> = exported.into();
+        assert_eq!(cf.len(), 0);
+        // the item is still in the buckets, so delete succeeds and must not panic
+        assert!(cf.delete(&99u64));
+        assert_eq!(cf.len(), 0);
     }
 }
