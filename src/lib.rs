@@ -240,10 +240,9 @@ where
 
     /// Empty all the buckets in a filter and reset the number of items.
     pub fn clear(&mut self) {
-        if self.is_empty() {
-            return;
-        }
-
+        // The counter is a shortcut, not the truth: an imported export can hold
+        // fingerprints while `len` is zero, so branching on `is_empty` here would
+        // leave them answering `contains` after a clear.
         for bucket in self.buckets.iter_mut() {
             bucket.clear();
         }
@@ -373,6 +372,19 @@ mod import_guard_tests {
         assert!(cf.len() <= BUCKET_SIZE);
         assert!(!cf.delete(&7u32));
         assert!(cf.len() <= BUCKET_SIZE);
+    }
+
+    #[test]
+    fn clear_empties_buckets_when_length_is_zero() {
+        let mut real: CuckooFilter<DefaultHasher> = CuckooFilter::with_capacity(16);
+        real.add(&123u64).unwrap();
+        let mut exported = real.export();
+        exported.length = 0;
+        let mut cf: CuckooFilter<DefaultHasher> = exported.into();
+        assert!(cf.contains(&123u64));
+        cf.clear();
+        assert!(!cf.contains(&123u64));
+        assert!(cf.is_empty());
     }
 
     #[test]
