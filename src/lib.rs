@@ -291,6 +291,7 @@ where
     }
 
     /// Removes the item with the given fingerprint from the bucket indexed by i.
+    #[inline]
     fn remove(&mut self, fp: Fingerprint, i: usize) -> bool {
         let len = self.buckets.len();
         if self.buckets[i % len].delete(fp) {
@@ -302,6 +303,7 @@ where
         }
     }
 
+    #[inline]
     fn put(&mut self, fp: Fingerprint, i: usize) -> bool {
         let len = self.buckets.len();
         if self.buckets[i % len].insert(fp) {
